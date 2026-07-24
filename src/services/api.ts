@@ -1,5 +1,9 @@
+// Falls back to whatever host the browser used to load the page (LAN IP,
+// Tailscale IP, a future domain, etc.) so one build works everywhere,
+// instead of baking in a single fixed address at build time.
 const API_BASE_URL =
-  import.meta.env.VITE_API_URL || "http://localhost:4000/dbms/v1";
+  import.meta.env.VITE_API_URL ||
+  `http://${window.location.hostname}:4000/dbms/v1`;
 
 //  TOKEN HANDLING
 function getToken(): string | null {
