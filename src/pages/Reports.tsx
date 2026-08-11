@@ -112,7 +112,7 @@ const Reports: React.FC = () => {
                 <UserIcon className="h-3.5 w-3.5" />
                 My Report
               </button>
-              {currentUser?.role === 'admin' && (
+              {currentUser?.role === 'super_admin' && (
                 <button
                   type="button"
                   onClick={() => handleScopeChange('all')}

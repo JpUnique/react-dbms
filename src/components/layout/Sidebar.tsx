@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
-import { foldersService, tagsService } from '@/services';
+import { foldersService, tagsService, bulkService } from '@/services';
 import type { BackendFolder, BackendTag } from '@/services';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
@@ -14,6 +14,8 @@ import {
   Share2, Tag, LayoutGrid, UserCog, MessageSquare, BarChart3, Link2,
   Search, Building2,
 } from 'lucide-react';
+
+const DOC_DRAG_MIME = 'application/x-dms-documents';
 
 // ── Sub-components defined outside Sidebar to avoid re-definition on every render ──
 
@@ -35,7 +37,7 @@ interface NavItemProps {
 
 const NavItem: React.FC<NavItemProps> = ({ to, icon: Icon, iconColor, label, count, isAdmin, userRole }) => {
   const location = useLocation();
-  if (isAdmin && userRole !== 'admin') return null;
+  if (isAdmin && userRole !== 'super_admin') return null;
   const isActive = location.pathname === to;
   return (
     <Link
@@ -67,12 +69,13 @@ interface FolderTreeProps {
   folders: BackendFolder[];
   expandedFolders: string[];
   toggleFolder: (id: string) => void;
+  onDropDocuments: (folderId: string, ids: string[]) => void;
   depth?: number;
   parentId?: string | null;
 }
 
 const FolderTree: React.FC<FolderTreeProps> = ({
-  folders, expandedFolders, toggleFolder, depth = 0, parentId = null,
+  folders, expandedFolders, toggleFolder, onDropDocuments, depth = 0, parentId = null,
 }) => {
   const location = useLocation();
   const children = folders.filter(f => (f.parent_id ?? null) === parentId);
@@ -100,6 +103,18 @@ const FolderTree: React.FC<FolderTreeProps> = ({
                 'flex items-center gap-1.5 py-1 px-1 rounded-md text-sm transition-colors',
                 isActive ? 'bg-primary/10 text-primary' : 'hover:bg-accent'
               )}
+              onDragOver={e => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; }}
+              onDrop={e => {
+                e.preventDefault();
+                const raw = e.dataTransfer.getData(DOC_DRAG_MIME);
+                if (!raw) return;
+                try {
+                  const ids: string[] = JSON.parse(raw);
+                  if (ids.length > 0) onDropDocuments(folder.id, ids);
+                } catch {
+                  // malformed/foreign drag payload — ignore
+                }
+              }}
             >
               <button
                 type="button"
@@ -126,6 +141,7 @@ const FolderTree: React.FC<FolderTreeProps> = ({
                 folders={folders}
                 expandedFolders={expandedFolders}
                 toggleFolder={toggleFolder}
+                onDropDocuments={onDropDocuments}
                 depth={depth + 1}
                 parentId={folder.id}
               />
@@ -170,6 +186,12 @@ const Sidebar = () => {
     setExpandedFolders(prev =>
       prev.includes(id) ? prev.filter(f => f !== id) : [...prev, id]
     );
+
+  const handleDropOnFolder = async (folderId: string | null, ids: string[]) => {
+    if (ids.length === 0) return;
+    await bulkService.moveDocuments(ids, folderId);
+    window.dispatchEvent(new Event('folders-updated'));
+  };
 
   const role = currentUser?.role;
 
@@ -224,13 +246,16 @@ const Sidebar = () => {
 
         <SectionLabel>Team</SectionLabel>
         <div className="space-y-0.5">
+          {(role === 'admin' || role === 'super_admin') && (
+            <NavItem to="/my-team" icon={UsersRound} iconColor="text-indigo-500" label="My Team" userRole={role} />
+          )}
           <NavItem to="/users"            icon={UserCog}    iconColor="text-indigo-500"  label="User Management" isAdmin userRole={role} />
           <NavItem to="/collaborators"    icon={UsersRound} iconColor="text-emerald-500" label="Collaborators"   isAdmin userRole={role} />
           <NavItem to="/documents/shared" icon={Share2}     iconColor="text-teal-500"    label="Shared with Me"  userRole={role} />
           <NavItem to="/share-links"      icon={Link2}      iconColor="text-cyan-500"    label="My Share Links"  userRole={role} />
         </div>
 
-        {role === 'admin' && (
+        {role === 'super_admin' && (
           <>
             <SectionLabel>Admin</SectionLabel>
             <div className="space-y-0.5">
@@ -253,6 +278,18 @@ const Sidebar = () => {
                     ? 'bg-primary/10 text-primary font-medium'
                     : 'text-muted-foreground hover:bg-accent'
                 )}
+                onDragOver={e => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; }}
+                onDrop={e => {
+                  e.preventDefault();
+                  const raw = e.dataTransfer.getData(DOC_DRAG_MIME);
+                  if (!raw) return;
+                  try {
+                    const ids: string[] = JSON.parse(raw);
+                    if (ids.length > 0) handleDropOnFolder(null, ids);
+                  } catch {
+                    // malformed/foreign drag payload — ignore
+                  }
+                }}
               >
                 <FolderOpen size={13} className="text-amber-500" />
                 <span>All Files</span>
@@ -261,6 +298,7 @@ const Sidebar = () => {
                 folders={folders}
                 expandedFolders={expandedFolders}
                 toggleFolder={toggleFolder}
+                onDropDocuments={handleDropOnFolder}
               />
             </div>
           </>

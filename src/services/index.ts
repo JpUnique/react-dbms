@@ -22,6 +22,8 @@ export { reportsService } from './reports.service';
 export type { Report, ReportUser, ReportTimelinePoint, ReportPeriod } from './reports.service';
 export { trashService } from './trash.service';
 export { bulkService } from './bulk.service';
+export { uploadJobsService, TERMINAL_JOB_STATUSES } from './uploadJobs.service';
+export type { UploadJob, UploadJobItem } from './uploadJobs.service';
 export { versionsService } from './versions.service';
 export type { DocumentVersion } from './versions.service';
 export { profileService } from './profile.service';

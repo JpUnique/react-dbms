@@ -1,8 +1,11 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import JSZip from 'jszip';
+import { toast } from 'sonner';
 import { documentsService, foldersService, tagsService, bulkService } from '@/services';
 import type { BackendDocument, BackendFolder, BackendTag } from '@/services';
+import { useClipboard } from '@/context/ClipboardContext';
+import { useClipboardShortcuts } from '@/hooks/useClipboardShortcuts';
 import MainLayout from '@/components/layout/MainLayout';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -10,8 +13,11 @@ import { Label } from '@/components/ui/label';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Badge } from '@/components/ui/badge';
 import {
-  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuSeparator,
 } from '@/components/ui/dropdown-menu';
+import {
+  ContextMenu, ContextMenuTrigger, ContextMenuContent, ContextMenuItem, ContextMenuSeparator,
+} from '@/components/ui/context-menu';
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from '@/components/ui/table';
@@ -25,8 +31,10 @@ import {
   ChevronLeft, ChevronRight, ChevronUp, ChevronDown, MoreHorizontal,
   FilePlus, FolderPlus, FileText, Trash, Download, Star, SlidersHorizontal,
   Search, X, Loader2, Archive, FolderInput, LayoutGrid, List, RefreshCw,
-  FolderOpen, Files, ArrowRight, Share2,
+  FolderOpen, Files, ArrowRight, Share2, Copy, Scissors, ClipboardPaste, CopyPlus,
 } from 'lucide-react';
+
+const DOC_DRAG_MIME = 'application/x-dms-documents';
 
 type SortField = 'title' | 'file_size' | 'created_at' | 'status';
 type SortDir   = 'asc' | 'desc';
@@ -117,6 +125,41 @@ const DocumentList: React.FC = () => {
   }, [searchQuery, selectedFolder, selectedStatus]);
 
   useEffect(() => { load(); }, [load]);
+
+  // ── Clipboard (copy/cut/paste) + drag-and-drop move ─────
+  const { clipboard, copy: clipboardCopy, cut: clipboardCut, paste: clipboardPaste } = useClipboard();
+
+  const handlePaste = useCallback(async () => {
+    const res = await clipboardPaste(selectedFolder || null);
+    if (res.ok) load();
+    else toast.error(res.error ?? 'Paste failed');
+  }, [clipboardPaste, selectedFolder]);
+
+  useClipboardShortcuts({
+    selection: selectedDocuments.length > 0 ? { type: 'document', ids: selectedDocuments } : null,
+    currentFolderId: selectedFolder || null,
+    onPasted: (ok, error) => { if (ok) load(); else if (error) toast.error(error); },
+  });
+
+  const handleDuplicate = async (doc: BackendDocument) => {
+    await documentsService.copy(doc.id, doc.folder_id ?? undefined);
+    load();
+  };
+
+  const handleDropOnFolder = async (folderId: string, e: React.DragEvent) => {
+    e.preventDefault();
+    const raw = e.dataTransfer.getData(DOC_DRAG_MIME);
+    if (!raw) return;
+    try {
+      const ids: string[] = JSON.parse(raw);
+      if (ids.length === 0) return;
+      await bulkService.moveDocuments(ids, folderId);
+      window.dispatchEvent(new Event('folders-updated'));
+      load();
+    } catch {
+      // malformed/foreign drag payload — ignore
+    }
+  };
 
   // ── Sort + date filter (client-side) ────────────────────
   const processedDocs = useMemo(() => {
@@ -303,6 +346,17 @@ const DocumentList: React.FC = () => {
         <DropdownMenuItem onClick={() => navigate(`/documents/${doc.id}/share`)} className="gap-2">
           <Share2 className="h-4 w-4" /> Share
         </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onClick={() => handleDuplicate(doc)} className="gap-2">
+          <CopyPlus className="h-4 w-4" /> Duplicate
+        </DropdownMenuItem>
+        <DropdownMenuItem onClick={() => clipboardCopy('document', [doc.id])} className="gap-2">
+          <Copy className="h-4 w-4" /> Copy
+        </DropdownMenuItem>
+        <DropdownMenuItem onClick={() => clipboardCut('document', [doc.id])} className="gap-2">
+          <Scissors className="h-4 w-4" /> Cut
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
         <DropdownMenuItem onClick={() => handleDelete(doc.id)} className="text-destructive gap-2">
           <Trash className="h-4 w-4" /> Delete
         </DropdownMenuItem>
@@ -356,6 +410,12 @@ const DocumentList: React.FC = () => {
             >
               <SlidersHorizontal className="h-4 w-4" />
             </Button>
+            {clipboard && (
+              <Button variant="outline" onClick={handlePaste} className="gap-2">
+                <ClipboardPaste className="h-4 w-4" />
+                Paste {clipboard.ids.length}
+              </Button>
+            )}
             <Button variant="outline" asChild>
               <Link to="/folders/root" className="flex items-center gap-2">
                 <FolderPlus className="h-4 w-4" />
@@ -485,6 +545,12 @@ const DocumentList: React.FC = () => {
               <Button variant="ghost" size="sm" onClick={() => setIsMoveDialogOpen(true)} disabled={isBulkActing}>
                 <FolderInput className="h-4 w-4 mr-1" /> Move
               </Button>
+              <Button variant="ghost" size="sm" onClick={() => clipboardCopy('document', selectedDocuments)} disabled={isBulkActing}>
+                <Copy className="h-4 w-4 mr-1" /> Copy
+              </Button>
+              <Button variant="ghost" size="sm" onClick={() => clipboardCut('document', selectedDocuments)} disabled={isBulkActing}>
+                <Scissors className="h-4 w-4 mr-1" /> Cut
+              </Button>
               <Button variant="ghost" size="sm" onClick={() => setIsUpdateDialogOpen(true)} disabled={isBulkActing}>
                 <RefreshCw className="h-4 w-4 mr-1" /> Change Status
               </Button>
@@ -569,35 +635,53 @@ const DocumentList: React.FC = () => {
                     {folders
                       .filter(f => !selectedFolder || f.id === selectedFolder)
                       .map(folder => (
-                        <TableRow
-                          key={`folder-${folder.id}`}
-                          className="cursor-pointer hover:bg-amber-50/50 dark:hover:bg-amber-950/20 group"
-                          onClick={() => { window.location.href = `/folders/${folder.id}`; }}
-                        >
-                          <TableCell />
-                          <TableCell>
-                            <FolderOpen className="h-4 w-4 text-amber-500" />
-                          </TableCell>
-                          <TableCell>
-                            <span className="font-medium text-sm group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors">
-                              {folder.name}
-                            </span>
-                            {folder.document_count != null && (
-                              <span className="ml-2 text-xs text-muted-foreground">{folder.document_count} docs</span>
+                        <ContextMenu key={`folder-${folder.id}`}>
+                          <ContextMenuTrigger asChild>
+                            <TableRow
+                              className="cursor-pointer hover:bg-amber-50/50 dark:hover:bg-amber-950/20 group"
+                              onClick={() => navigate(`/folders/${folder.id}`)}
+                              onDragOver={e => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; }}
+                              onDrop={e => handleDropOnFolder(folder.id, e)}
+                            >
+                              <TableCell />
+                              <TableCell>
+                                <FolderOpen className="h-4 w-4 text-amber-500" />
+                              </TableCell>
+                              <TableCell>
+                                <span className="font-medium text-sm group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors">
+                                  {folder.name}
+                                </span>
+                                {folder.document_count != null && (
+                                  <span className="ml-2 text-xs text-muted-foreground">{folder.document_count} docs</span>
+                                )}
+                              </TableCell>
+                              <TableCell className="hidden md:table-cell text-muted-foreground text-sm">—</TableCell>
+                              <TableCell className="hidden md:table-cell">
+                                <span className="text-xs text-muted-foreground">Folder</span>
+                              </TableCell>
+                              <TableCell className="hidden md:table-cell text-muted-foreground text-sm">—</TableCell>
+                              <TableCell className="hidden md:table-cell text-sm text-muted-foreground">
+                                {folder.created_at ? new Date(folder.created_at).toLocaleDateString() : '—'}
+                              </TableCell>
+                              <TableCell>
+                                <ArrowRight className="h-4 w-4 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity" />
+                              </TableCell>
+                            </TableRow>
+                          </ContextMenuTrigger>
+                          <ContextMenuContent>
+                            <ContextMenuItem onClick={() => navigate(`/folders/${folder.id}`)} className="gap-2">
+                              <FolderOpen className="h-4 w-4" /> Open
+                            </ContextMenuItem>
+                            {clipboard && (
+                              <ContextMenuItem onClick={async () => {
+                                const res = await clipboardPaste(folder.id);
+                                if (res.ok) load(); else toast.error(res.error ?? 'Paste failed');
+                              }} className="gap-2">
+                                <ClipboardPaste className="h-4 w-4" /> Paste here
+                              </ContextMenuItem>
                             )}
-                          </TableCell>
-                          <TableCell className="hidden md:table-cell text-muted-foreground text-sm">—</TableCell>
-                          <TableCell className="hidden md:table-cell">
-                            <span className="text-xs text-muted-foreground">Folder</span>
-                          </TableCell>
-                          <TableCell className="hidden md:table-cell text-muted-foreground text-sm">—</TableCell>
-                          <TableCell className="hidden md:table-cell text-sm text-muted-foreground">
-                            {folder.created_at ? new Date(folder.created_at).toLocaleDateString() : '—'}
-                          </TableCell>
-                          <TableCell>
-                            <ArrowRight className="h-4 w-4 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity" />
-                          </TableCell>
-                        </TableRow>
+                          </ContextMenuContent>
+                        </ContextMenu>
                       ))}
                     <TableRow className="hover:bg-transparent pointer-events-none">
                       <TableCell colSpan={8} className="py-1 pb-0">
@@ -608,35 +692,69 @@ const DocumentList: React.FC = () => {
                 )}
                 {/* ── Document rows ── */}
                 {pageDocs.length > 0 ? pageDocs.map(doc => (
-                  <TableRow key={doc.id} className={selectedDocuments.includes(doc.id) ? 'bg-primary/5' : ''}>
-                    <TableCell>
-                      <Checkbox
-                        checked={selectedDocuments.includes(doc.id)}
-                        onCheckedChange={() => toggleSelect(doc.id)}
-                        aria-label={`Select ${doc.title}`}
-                      />
-                    </TableCell>
-                    <TableCell><FileIcon fileName={doc.file_name} /></TableCell>
-                    <TableCell>
-                      <Link to={`/documents/${doc.id}`} className="font-medium hover:underline">
-                        {doc.title}
-                      </Link>
-                      <div className="text-xs text-muted-foreground md:hidden">
-                        {doc.folder_name || '—'} · {new Date(doc.created_at).toLocaleDateString()}
-                      </div>
-                    </TableCell>
-                    <TableCell className="hidden md:table-cell">{doc.folder_name || '—'}</TableCell>
-                    <TableCell className="hidden md:table-cell">
-                      <Badge variant={STATUS_VARIANT[doc.status] ?? 'outline'} className="text-xs capitalize">
-                        {doc.status}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="hidden md:table-cell">{formatSize(doc.file_size)}</TableCell>
-                    <TableCell className="hidden md:table-cell">
-                      {new Date(doc.created_at).toLocaleDateString()}
-                    </TableCell>
-                    <TableCell><ActionMenu doc={doc} /></TableCell>
-                  </TableRow>
+                  <ContextMenu key={doc.id}>
+                    <ContextMenuTrigger asChild>
+                      <TableRow
+                        className={selectedDocuments.includes(doc.id) ? 'bg-primary/5' : ''}
+                        draggable
+                        onDragStart={e => {
+                          const ids = selectedDocuments.includes(doc.id) ? selectedDocuments : [doc.id];
+                          e.dataTransfer.setData(DOC_DRAG_MIME, JSON.stringify(ids));
+                          e.dataTransfer.effectAllowed = 'move';
+                        }}
+                      >
+                        <TableCell>
+                          <Checkbox
+                            checked={selectedDocuments.includes(doc.id)}
+                            onCheckedChange={() => toggleSelect(doc.id)}
+                            aria-label={`Select ${doc.title}`}
+                          />
+                        </TableCell>
+                        <TableCell><FileIcon fileName={doc.file_name} /></TableCell>
+                        <TableCell>
+                          <Link to={`/documents/${doc.id}`} className="font-medium hover:underline">
+                            {doc.title}
+                          </Link>
+                          <div className="text-xs text-muted-foreground md:hidden">
+                            {doc.folder_name || '—'} · {new Date(doc.created_at).toLocaleDateString()}
+                          </div>
+                        </TableCell>
+                        <TableCell className="hidden md:table-cell">{doc.folder_name || '—'}</TableCell>
+                        <TableCell className="hidden md:table-cell">
+                          <Badge variant={STATUS_VARIANT[doc.status] ?? 'outline'} className="text-xs capitalize">
+                            {doc.status}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="hidden md:table-cell">{formatSize(doc.file_size)}</TableCell>
+                        <TableCell className="hidden md:table-cell">
+                          {new Date(doc.created_at).toLocaleDateString()}
+                        </TableCell>
+                        <TableCell><ActionMenu doc={doc} /></TableCell>
+                      </TableRow>
+                    </ContextMenuTrigger>
+                    <ContextMenuContent>
+                      <ContextMenuItem onClick={() => navigate(`/documents/${doc.id}`)} className="gap-2">
+                        <FileText className="h-4 w-4" /> Open
+                      </ContextMenuItem>
+                      <ContextMenuItem onClick={() => handleDownload(doc)} className="gap-2">
+                        <Download className="h-4 w-4" /> Download
+                      </ContextMenuItem>
+                      <ContextMenuSeparator />
+                      <ContextMenuItem onClick={() => handleDuplicate(doc)} className="gap-2">
+                        <CopyPlus className="h-4 w-4" /> Duplicate
+                      </ContextMenuItem>
+                      <ContextMenuItem onClick={() => clipboardCopy('document', [doc.id])} className="gap-2">
+                        <Copy className="h-4 w-4" /> Copy
+                      </ContextMenuItem>
+                      <ContextMenuItem onClick={() => clipboardCut('document', [doc.id])} className="gap-2">
+                        <Scissors className="h-4 w-4" /> Cut
+                      </ContextMenuItem>
+                      <ContextMenuSeparator />
+                      <ContextMenuItem onClick={() => handleDelete(doc.id)} className="text-destructive gap-2">
+                        <Trash className="h-4 w-4" /> Delete
+                      </ContextMenuItem>
+                    </ContextMenuContent>
+                  </ContextMenu>
                 )) : (
                   <TableRow>
                     <TableCell colSpan={8} className="h-24 text-center">

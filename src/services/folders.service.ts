@@ -38,4 +38,9 @@ export const foldersService = {
   async delete(id: string): Promise<void> {
     await api.delete(`/folders/${id}`);
   },
+
+  async copy(id: string, parentId?: string | null): Promise<BackendFolder> {
+    const data = await api.post<{ folder: BackendFolder }>(`/folders/${id}/copy`, { parent_id: parentId ?? null });
+    return data.folder;
+  },
 };

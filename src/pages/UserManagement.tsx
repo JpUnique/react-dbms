@@ -27,9 +27,10 @@ import {
 import { cn } from '@/lib/utils';
 import { DEPARTMENTS } from '@/config/departments';
 
-type Role = 'admin' | 'editor' | 'viewer';
+type Role = 'super_admin' | 'admin' | 'editor' | 'viewer';
 
 const ROLE_STYLE: Record<string, { label: string; className: string }> = {
+  super_admin: { label: 'Super Admin', className: 'bg-purple-600 text-white dark:bg-purple-500' },
   admin:  { label: 'Admin',  className: 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900' },
   editor: { label: 'Editor', className: 'bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300 border border-blue-200 dark:border-blue-700' },
   viewer: { label: 'Viewer', className: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400 border border-slate-200 dark:border-slate-700' },
@@ -58,7 +59,7 @@ function avatarColor(name: string) {
 
 // Default permission set derived from role
 function defaultPermsForRole(role: string) {
-  const isAdmin  = role === 'admin';
+  const isAdmin  = role === 'admin' || role === 'super_admin';
   const isEditor = role === 'editor' || isAdmin;
   return {
     canRead:       true,
@@ -312,6 +313,7 @@ const UserManagement: React.FC = () => {
                     <Select value={newUser.role} onValueChange={v => setNewUser({ ...newUser, role: v as Role })}>
                       <SelectTrigger><SelectValue /></SelectTrigger>
                       <SelectContent>
+                        <SelectItem value="super_admin">Super Admin</SelectItem>
                         <SelectItem value="admin">Admin</SelectItem>
                         <SelectItem value="editor">Editor</SelectItem>
                         <SelectItem value="viewer">Viewer</SelectItem>
@@ -614,6 +616,7 @@ const UserManagement: React.FC = () => {
                   <Select value={selectedUser.role} onValueChange={v => setSelectedUser({ ...selectedUser, role: v as Role })}>
                     <SelectTrigger><SelectValue /></SelectTrigger>
                     <SelectContent>
+                      <SelectItem value="super_admin">Super Admin</SelectItem>
                       <SelectItem value="admin">Admin</SelectItem>
                       <SelectItem value="editor">Editor</SelectItem>
                       <SelectItem value="viewer">Viewer</SelectItem>

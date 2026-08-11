@@ -93,7 +93,7 @@ const Settings: React.FC = () => {
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            {currentUser?.role === 'admin' && (
+            {currentUser?.role === 'super_admin' && (
               <>
                 <div className="flex justify-between items-center">
                   <div>

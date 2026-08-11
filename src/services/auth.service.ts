@@ -7,7 +7,7 @@ export interface AuthUser {
   id: string;
   email: string;
   name: string;
-  role: "admin" | "editor" | "viewer";
+  role: "super_admin" | "admin" | "editor" | "viewer";
   department?: string | null;
   avatar_url?: string | null;
   status?: string;

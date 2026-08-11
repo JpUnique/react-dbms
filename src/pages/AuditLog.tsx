@@ -71,7 +71,7 @@ const AuditLog: React.FC = () => {
   }, [buildFilters]);
 
   useEffect(() => {
-    if (currentUser?.role !== 'admin') {
+    if (currentUser?.role !== 'super_admin') {
       navigate('/');
       return;
     }

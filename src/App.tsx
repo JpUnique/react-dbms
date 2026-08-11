@@ -6,6 +6,8 @@ import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { AuthProvider, useAuth } from "@/context/AuthContext";
 import { LicenseProvider } from "@/context/LicenseContext";
 import { ThemeProvider } from "@/context/ThemeContext";
+import { UploadJobProvider } from "@/context/UploadJobContext";
+import { ClipboardProvider } from "@/context/ClipboardContext";
 import SplashScreen from "@/components/SplashScreen";
 import VideoBackground from "@/components/VideoBackground";
 
@@ -25,6 +27,7 @@ import TagsManagement from "@/pages/TagsManagement";
 import RecentDocuments from "@/pages/RecentDocuments";
 import StarredDocuments from "@/pages/StarredDocuments";
 import UserManagement from "@/pages/UserManagement";
+import DepartmentUsers from "@/pages/DepartmentUsers";
 import DocumentShare from "@/pages/DocumentShare";
 import LicenseActivation from "@/pages/LicenseActivation";
 import LicenseManagement from "@/pages/LicenseManagement";
@@ -66,9 +69,11 @@ const ProtectedRoute: React.FC<{ element: React.ReactNode }> = ({
   return currentUser ? <>{element}</> : <Navigate to="/login" replace />;
 };
 
-//  ADMIN-ONLY ROUTE — same shape as ProtectedRoute, plus a role check.
-//  Defense in depth alongside the backend's AdminOnly() middleware: hiding a
-//  sidebar link alone doesn't stop someone navigating to the URL directly.
+//  SUPER-ADMIN-ONLY ROUTE — same shape as ProtectedRoute, plus a role check.
+//  Defense in depth alongside the backend's SuperAdminOnly() middleware:
+//  hiding a sidebar link alone doesn't stop someone navigating to the URL
+//  directly. "admin" is now department-scoped and does NOT qualify here —
+//  only "super_admin" does.
 const AdminRoute: React.FC<{ element: React.ReactNode }> = ({ element }) => {
   const { currentUser, isLoading } = useAuth();
 
@@ -81,7 +86,28 @@ const AdminRoute: React.FC<{ element: React.ReactNode }> = ({ element }) => {
   }
 
   if (!currentUser) return <Navigate to="/login" replace />;
-  return currentUser.role === "admin" ? <>{element}</> : <Navigate to="/" replace />;
+  return currentUser.role === "super_admin" ? <>{element}</> : <Navigate to="/" replace />;
+};
+
+//  DEPARTMENT-ADMIN ROUTE — either "admin" (department-scoped) or
+//  "super_admin" qualifies. Used for the department-scoped user-management
+//  page; super_admin can reach it too since it's a strict subset of what
+//  the full User Management page already lets them do.
+const DeptAdminRoute: React.FC<{ element: React.ReactNode }> = ({ element }) => {
+  const { currentUser, isLoading } = useAuth();
+
+  if (isLoading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center">
+        Loading...
+      </div>
+    );
+  }
+
+  if (!currentUser) return <Navigate to="/login" replace />;
+  return currentUser.role === "admin" || currentUser.role === "super_admin"
+    ? <>{element}</>
+    : <Navigate to="/" replace />;
 };
 
 //  FIXED PUBLIC ROUTE
@@ -126,6 +152,8 @@ const App = () => {
       <Toaster />
       <LicenseProvider>
         <AuthProvider>
+          <UploadJobProvider>
+          <ClipboardProvider>
           <ConditionalVideoBackground />
           <BrowserRouter>
                     <Routes>
@@ -258,6 +286,12 @@ const App = () => {
                         }
                       />
                       <Route
+                        path="/my-team"
+                        element={
+                          <DeptAdminRoute element={<DepartmentUsers />} />
+                        }
+                      />
+                      <Route
                         path="/departments"
                         element={
                           <AdminRoute element={<Departments />} />
@@ -307,6 +341,8 @@ const App = () => {
                       />
                     </Routes>
           </BrowserRouter>
+          </ClipboardProvider>
+          </UploadJobProvider>
         </AuthProvider>
       </LicenseProvider>
     </TooltipProvider>

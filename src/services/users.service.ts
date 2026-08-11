@@ -41,10 +41,25 @@ export const usersService = {
     email: string;
     password: string;
     name: string;
-    role: 'admin' | 'editor' | 'viewer';
+    role: 'super_admin' | 'admin' | 'editor' | 'viewer';
     department?: string;
   }): Promise<User> {
     const data = await api.post<{ user: User }>('/users', payload);
+    return data.user;
+  },
+
+  // Department-scoped list: an "admin" caller sees only their own
+  // department (enforced server-side); a super_admin sees everyone.
+  async listMyDepartment(): Promise<User[]> {
+    const data = await api.get<{ users: User[] }>('/users/department');
+    return data.users;
+  },
+
+  // Narrower than update() — for a department-scoped "admin" caller, the
+  // backend only allows setting 'editor' or 'viewer' on a user in their own
+  // department; a super_admin caller may set any role.
+  async updateRole(id: string, role: 'super_admin' | 'admin' | 'editor' | 'viewer'): Promise<User> {
+    const data = await api.patch<{ user: User }>(`/users/${id}/role`, { role });
     return data.user;
   },
 

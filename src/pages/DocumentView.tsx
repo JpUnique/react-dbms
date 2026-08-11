@@ -341,8 +341,8 @@ const DocumentView: React.FC = () => {
               </Button>
             )}
 
-            {/* Admin: approve / reject when pending */}
-            {currentUser?.role === 'admin' && doc.status === 'pending_review' && (
+            {/* Super admin: approve / reject when pending */}
+            {currentUser?.role === 'super_admin' && doc.status === 'pending_review' && (
               <>
                 <Button size="sm" variant="outline"
                   className="border-green-500/40 text-green-600 hover:bg-green-50 dark:hover:bg-green-950"
@@ -599,7 +599,7 @@ const DocumentView: React.FC = () => {
                                 {new Date(c.created_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
                               </span>
                             </div>
-                            {(currentUser?.id === c.user_id || currentUser?.role === 'admin') && (
+                            {(currentUser?.id === c.user_id || currentUser?.role === 'super_admin') && (
                               <button
                                 type="button"
                                 onClick={() => handleDeleteComment(c.id)}

@@ -34,9 +34,9 @@ const LicenseManagement: React.FC = () => {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
-  // Check if user is logged in and is an admin
+  // Check if user is logged in and is a super admin
   useEffect(() => {
-    if (!currentUser || currentUser.role !== 'admin') {
+    if (!currentUser || currentUser.role !== 'super_admin') {
       navigate('/');
     }
   }, [currentUser, navigate]);

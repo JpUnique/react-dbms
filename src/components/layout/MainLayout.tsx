@@ -1,6 +1,7 @@
 import React from 'react';
 import Sidebar from './Sidebar';
 import TopBar from './TopBar';
+import UploadTray from './UploadTray';
 import { useAuth } from '@/context/AuthContext';
 import { Navigate } from 'react-router-dom';
 
@@ -41,6 +42,8 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ children, requireAuth = 
           {children}
         </main>
       </div>
+
+      <UploadTray />
     </div>
   );
 };

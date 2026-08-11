@@ -1,6 +1,9 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
+import { toast } from 'sonner';
 import { documentsService, foldersService, BackendFolder } from '@/services';
+import { useUploadJobs } from '@/context/UploadJobContext';
+import { readDroppedEntries, hasDirectoryEntry } from '@/lib/readDroppedEntries';
 import MainLayout from '@/components/layout/MainLayout';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -20,7 +23,7 @@ import { Separator } from '@/components/ui/separator';
 import {
   FileText, FileImage, FileSpreadsheet, Presentation,
   Upload, X, AlertCircle, FolderOpen, ShieldCheck, ShieldAlert,
-  Loader2, CheckCircle2, ArrowLeft, FilePlus2,
+  Loader2, CheckCircle2, ArrowLeft, FilePlus2, FolderInput,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -56,6 +59,11 @@ async function validateFiles(files: File[]): Promise<FileValidation[]> {
     return { file };
   }));
 }
+
+// ── A picked/dropped item — relativePath is '' for a plain flat file pick,
+// and "TopFolder/sub/name.ext" when it came from a folder picker or a
+// dropped directory. ───────────────────────────────────────────────────────
+interface UploadItem { file: File; relativePath: string }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -94,15 +102,21 @@ const NO_FOLDER = '__none__';
 
 const DocumentUpload: React.FC = () => {
   const navigate = useNavigate();
+  const location = useLocation();
+  const { startTracking } = useUploadJobs();
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const folderInputRef = useRef<HTMLInputElement>(null);
 
   const [folders, setFolders] = useState<BackendFolder[]>([]);
-  const [files, setFiles] = useState<File[]>([]);
+  const [items, setItems] = useState<UploadItem[]>([]);
   const [validations, setValidations] = useState<FileValidation[]>([]);
   const [isScanning, setIsScanning] = useState(false);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
-  const [folderId, setFolderId] = useState(NO_FOLDER);
+  const [folderId, setFolderId] = useState(() => {
+    const state = location.state as { folderId?: string | null } | null;
+    return state?.folderId ? state.folderId : NO_FOLDER;
+  });
   const [status, setStatus] = useState<'draft' | 'published'>('draft');
   const [isUploading, setIsUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
@@ -113,40 +127,67 @@ const DocumentUpload: React.FC = () => {
     foldersService.list().then(setFolders).catch(() => {});
   }, []);
 
-  const applyFiles = useCallback(async (selected: File[]) => {
-    setFiles(selected);
+  const applyItems = useCallback(async (selected: UploadItem[]) => {
+    setItems(selected);
     setError('');
-    if (selected.length === 1 && !title) setTitle(selected[0].name.replace(/\.[^.]+$/, ''));
+    if (selected.length === 1 && !title) setTitle(selected[0].file.name.replace(/\.[^.]+$/, ''));
     setIsScanning(true);
-    const results = await validateFiles(selected);
+    const results = await validateFiles(selected.map(s => s.file));
     setValidations(results);
     setIsScanning(false);
   }, [title]);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files && e.target.files.length > 0)
-      void applyFiles(Array.from(e.target.files));
+    if (e.target.files && e.target.files.length > 0) {
+      void applyItems(Array.from(e.target.files).map(file => ({ file, relativePath: '' })));
+    }
+    e.target.value = '';
+  };
+
+  // <input webkitdirectory> gives every File a webkitRelativePath already
+  // prefixed with the picked top-level folder name (e.g. "Reports/q1.pdf").
+  const handleFolderChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (e.target.files && e.target.files.length > 0) {
+      void applyItems(Array.from(e.target.files).map(file => ({
+        file,
+        relativePath: file.webkitRelativePath || file.name,
+      })));
+    }
+    e.target.value = '';
   };
 
   const handleDrop = (e: React.DragEvent<HTMLElement>) => {
     e.preventDefault();
     e.stopPropagation();
     setDragActive(false);
-    if (e.dataTransfer.files && e.dataTransfer.files.length > 0)
-      void applyFiles(Array.from(e.dataTransfer.files));
+
+    const dtItems = e.dataTransfer.items;
+    if (dtItems && dtItems.length > 0 && hasDirectoryEntry(dtItems)) {
+      readDroppedEntries(dtItems).then(dropped => {
+        void applyItems(dropped.map(d => ({ file: d.file, relativePath: d.relativePath })));
+      });
+      return;
+    }
+
+    if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+      void applyItems(Array.from(e.dataTransfer.files).map(file => ({ file, relativePath: '' })));
+    }
   };
 
   const removeFile = (idx: number) => {
-    const next = files.filter((_, i) => i !== idx);
+    const next = items.filter((_, i) => i !== idx);
     const nextV = validations.filter((_, i) => i !== idx);
-    setFiles(next);
+    setItems(next);
     setValidations(nextV);
-    if (next.length === 0 && fileInputRef.current) fileInputRef.current.value = '';
+    if (next.length === 0) {
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      if (folderInputRef.current) folderInputRef.current.value = '';
+    }
   };
 
   const handleSubmit = async (e: React.SyntheticEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (files.length === 0) { setError('Please select at least one file'); return; }
+    if (items.length === 0) { setError('Please select at least one file'); return; }
     if (!title.trim()) { setError('Please enter a title'); return; }
     const blocked = validations.filter(v => v.error);
     if (blocked.length) { setError(`${blocked.length} file(s) failed security check`); return; }
@@ -155,16 +196,47 @@ const DocumentUpload: React.FC = () => {
     setIsUploading(true);
     setUploadProgress(0);
 
+    const isBulk = items.length > 1 || items.some(i => i.relativePath.includes('/'));
+
     try {
-      for (let i = 0; i < files.length; i++) {
-        await documentsService.upload(files[i], {
-          title: files.length === 1 ? title.trim() : files[i].name.replace(/\.[^.]+$/, ''),
+      if (!isBulk) {
+        await documentsService.upload(items[0].file, {
+          title: title.trim(),
           description: description.trim() || undefined,
           folder_id: folderId !== NO_FOLDER ? folderId : undefined,
           status,
         });
-        setUploadProgress(Math.round(((i + 1) / files.length) * 100));
+        setUploadProgress(100);
+        navigate('/documents');
+        return;
       }
+
+      const result = await documentsService.bulkUpload(
+        items.map(item => ({
+          file: item.file,
+          relativePath: item.relativePath || item.file.name,
+          title: items.length === 1 ? title.trim() : item.file.name.replace(/\.[^.]+$/, ''),
+        })),
+        {
+          folder_id: folderId !== NO_FOLDER ? folderId : undefined,
+          status,
+        },
+      );
+
+      startTracking(result.job.id);
+
+      if (result.errors.length > 0) {
+        toast.warning(`${result.documents.length} uploaded, ${result.errors.length} skipped`, {
+          description: result.errors[0]?.error,
+        });
+      }
+
+      if (result.documents.length === 0) {
+        setError('No files could be uploaded');
+        setIsUploading(false);
+        return;
+      }
+
       navigate('/documents');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Upload failed');
@@ -175,8 +247,8 @@ const DocumentUpload: React.FC = () => {
 
   const blockedCount = validations.filter(v => v.error).length;
   const allClean    = validations.length > 0 && blockedCount === 0;
-  const totalSize   = files.reduce((s, f) => s + f.size, 0);
-  const canSubmit   = files.length > 0 && !isUploading && !isScanning && blockedCount === 0;
+  const totalSize   = items.reduce((s, i) => s + i.file.size, 0);
+  const canSubmit   = items.length > 0 && !isUploading && !isScanning && blockedCount === 0;
 
   // Status banner ── extracted from nested ternaries to keep JSX readable
   const bannerClass = isScanning || blockedCount === 0
@@ -186,7 +258,7 @@ const DocumentUpload: React.FC = () => {
       : 'bg-destructive/10 text-destructive';
 
   const bannerContent = isScanning
-    ? <><Loader2 className="h-4 w-4 animate-spin" />Scanning {files.length} file{files.length > 1 ? 's' : ''}…</>
+    ? <><Loader2 className="h-4 w-4 animate-spin" />Scanning {items.length} file{items.length > 1 ? 's' : ''}…</>
     : allClean
       ? <><ShieldCheck className="h-4 w-4" />All files passed security check</>
       : blockedCount > 0
@@ -197,7 +269,7 @@ const DocumentUpload: React.FC = () => {
     ? <><Loader2 className="h-4 w-4 mr-2 animate-spin" />Uploading…</>
     : isScanning
       ? <><Loader2 className="h-4 w-4 mr-2 animate-spin" />Scanning…</>
-      : <><Upload className="h-4 w-4 mr-2" />{files.length > 1 ? `Upload ${files.length} Files` : 'Upload Document'}</>;
+      : <><Upload className="h-4 w-4 mr-2" />{items.length > 1 ? `Upload ${items.length} Files` : 'Upload Document'}</>;
 
   return (
     <MainLayout>
@@ -226,13 +298,13 @@ const DocumentUpload: React.FC = () => {
               dragActive
                 ? 'border-primary bg-primary/5 scale-[1.01]'
                 : 'border-muted-foreground/20 hover:border-primary/50 hover:bg-muted/30',
-              files.length > 0 && 'border-solid border-border bg-card',
+              items.length > 0 && 'border-solid border-border bg-card',
             )}
             onDragOver={e => { e.preventDefault(); e.stopPropagation(); setDragActive(true); }}
             onDragLeave={e => { e.preventDefault(); e.stopPropagation(); setDragActive(false); }}
             onDrop={handleDrop}
-            onClick={() => fileInputRef.current?.click()}
-            onKeyDown={e => e.key === 'Enter' && fileInputRef.current?.click()}
+            onClick={() => items.length === 0 && fileInputRef.current?.click()}
+            onKeyDown={e => e.key === 'Enter' && items.length === 0 && fileInputRef.current?.click()}
           >
             <input
               ref={fileInputRef}
@@ -242,19 +314,37 @@ const DocumentUpload: React.FC = () => {
               multiple
               onChange={handleFileChange}
             />
+            <input
+              ref={folderInputRef}
+              id="folder-upload-input"
+              type="file"
+              className="hidden"
+              multiple
+              // non-standard but universally supported by Chromium/Firefox for folder picking
+              // @ts-expect-error -- webkitdirectory/directory aren't in React's DOM attribute typings
+              webkitdirectory=""
+              directory=""
+              onChange={handleFolderChange}
+            />
 
-            {files.length === 0 ? (
+            {items.length === 0 ? (
               /* Empty state */
               <div className="flex flex-col items-center justify-center py-16 px-6 text-center">
                 <div className="h-16 w-16 rounded-2xl bg-primary/10 flex items-center justify-center mb-4">
                   <FilePlus2 className="h-8 w-8 text-primary" />
                 </div>
-                <p className="font-semibold text-base">Drop files here or click to browse</p>
+                <p className="font-semibold text-base">Drop files or a folder here, or choose below</p>
                 <p className="text-sm text-muted-foreground mt-1">PDF, Word, Excel, PowerPoint, images and more</p>
-                <Button type="button" size="sm" className="mt-5 pointer-events-none gap-2">
-                  <Upload className="h-4 w-4" />
-                  Choose Files
-                </Button>
+                <div className="flex items-center gap-2 mt-5">
+                  <Button type="button" size="sm" className="gap-2" onClick={e => { e.stopPropagation(); fileInputRef.current?.click(); }}>
+                    <Upload className="h-4 w-4" />
+                    Choose Files
+                  </Button>
+                  <Button type="button" size="sm" variant="outline" className="gap-2" onClick={e => { e.stopPropagation(); folderInputRef.current?.click(); }}>
+                    <FolderInput className="h-4 w-4" />
+                    Choose Folder
+                  </Button>
+                </div>
               </div>
             ) : (
               /* File list */
@@ -263,28 +353,29 @@ const DocumentUpload: React.FC = () => {
                 <div className={cn('flex items-center gap-2 text-sm font-medium px-3 py-2 rounded-lg', bannerClass)}>
                   {bannerContent}
                   <span className="ml-auto text-xs font-normal text-muted-foreground">
-                    {files.length} file{files.length > 1 ? 's' : ''} · {fmtSize(totalSize)}
+                    {items.length} file{items.length > 1 ? 's' : ''} · {fmtSize(totalSize)}
                   </span>
                 </div>
 
                 {/* Individual file rows */}
                 <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
-                  {files.map((file, idx) => {
+                  {items.map((item, idx) => {
                     const v = validations[idx];
-                    const ext = file.name.split('.').pop()?.toUpperCase() ?? '';
+                    const ext = item.file.name.split('.').pop()?.toUpperCase() ?? '';
+                    const displayName = item.relativePath || item.file.name;
                     return (
                       <div
-                        key={`${file.name}-${idx}`}
+                        key={`${displayName}-${idx}`}
                         className={cn(
                           'flex items-center gap-3 p-3 rounded-lg border bg-background',
                           v?.error ? 'border-destructive/40 bg-destructive/5' : 'border-border',
                         )}
                       >
-                        <FileTypeIcon name={file.name} className="h-8 w-8 shrink-0" />
+                        <FileTypeIcon name={item.file.name} className="h-8 w-8 shrink-0" />
                         <div className="flex-1 min-w-0">
-                          <p className="text-sm font-medium truncate">{file.name}</p>
+                          <p className="text-sm font-medium truncate" title={displayName}>{displayName}</p>
                           <div className="flex items-center gap-2 mt-0.5">
-                            <span className="text-xs text-muted-foreground">{fmtSize(file.size)}</span>
+                            <span className="text-xs text-muted-foreground">{fmtSize(item.file.size)}</span>
                             {ext && (
                               <span className={cn('text-[10px] font-semibold px-1.5 py-0.5 rounded', EXT_COLOR[ext.toLowerCase()] ?? 'bg-muted text-muted-foreground')}>
                                 {ext}
@@ -311,13 +402,22 @@ const DocumentUpload: React.FC = () => {
                 </div>
 
                 {/* Add more files */}
-                <button
-                  type="button"
-                  className="w-full text-xs text-muted-foreground hover:text-foreground border border-dashed rounded-lg py-2 transition-colors hover:border-primary/40"
-                  onClick={() => fileInputRef.current?.click()}
-                >
-                  + Add more files
-                </button>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    className="flex-1 text-xs text-muted-foreground hover:text-foreground border border-dashed rounded-lg py-2 transition-colors hover:border-primary/40"
+                    onClick={() => fileInputRef.current?.click()}
+                  >
+                    + Add more files
+                  </button>
+                  <button
+                    type="button"
+                    className="flex-1 text-xs text-muted-foreground hover:text-foreground border border-dashed rounded-lg py-2 transition-colors hover:border-primary/40"
+                    onClick={() => folderInputRef.current?.click()}
+                  >
+                    + Add a folder
+                  </button>
+                </div>
               </div>
             )}
           </div>
@@ -403,7 +503,7 @@ const DocumentUpload: React.FC = () => {
           </div>
 
           {/* ── Upload progress ────────────────────────── */}
-          {isUploading && files.length > 1 && (
+          {isUploading && items.length > 1 && (
             <div className="space-y-1.5">
               <div className="flex justify-between text-xs text-muted-foreground">
                 <span>Uploading…</span>
@@ -423,7 +523,7 @@ const DocumentUpload: React.FC = () => {
               {allClean && (
                 <Badge variant="secondary" className="text-emerald-600 bg-emerald-50 border-emerald-200 gap-1">
                   <ShieldCheck className="h-3 w-3" />
-                  {files.length} file{files.length > 1 ? 's' : ''} clean
+                  {items.length} file{items.length > 1 ? 's' : ''} clean
                 </Badge>
               )}
               <Button type="submit" disabled={!canSubmit} className="min-w-32">
