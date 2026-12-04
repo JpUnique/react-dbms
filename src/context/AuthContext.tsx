@@ -37,7 +37,7 @@ interface AuthContextType {
   completeChallenge: (code: string) => Promise<VerifyResult>;
   clearChallenge: () => void;
   logout: () => Promise<void>;
-  updateUserProfile: (user: Partial<AuthUser>) => Promise<boolean>;
+  updateUserProfile: (user: Pick<AuthUser, "name">) => Promise<boolean>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -146,12 +146,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
     setPendingChallenge(null);
   }, []);
 
-  // UPDATE PROFILE (UI only)
+  // UPDATE PROFILE
   const updateUserProfile = useCallback(
-    async (userData: Partial<AuthUser>): Promise<boolean> => {
+    async (userData: Pick<AuthUser, "name">): Promise<boolean> => {
       if (!currentUser) return false;
 
-      setCurrentUser((prev) => (prev ? { ...prev, ...userData } : prev));
+      const updatedUser = await authService.updateProfile({
+        ...userData,
+        department: currentUser.department,
+      });
+      setCurrentUser(updatedUser);
 
       return true;
     },

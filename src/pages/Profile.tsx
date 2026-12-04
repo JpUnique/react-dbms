@@ -30,7 +30,6 @@ const Profile: React.FC = () => {
 
   const [isEditing, setIsEditing] = useState(false);
   const [name, setName] = useState(currentUser?.name || "");
-  const [email, setEmail] = useState(currentUser?.email || "");
   const [isUpdating, setIsUpdating] = useState(false);
   const [success, setSuccess] = useState("");
   const [error, setError] = useState("");
@@ -46,7 +45,6 @@ const Profile: React.FC = () => {
   useEffect(() => {
     if (currentUser) {
       setName(currentUser.name);
-      setEmail(currentUser.email);
     }
   }, [currentUser]);
 
@@ -59,7 +57,7 @@ const Profile: React.FC = () => {
     setIsUpdating(true);
 
     try {
-      const ok = await updateUserProfile({ name, email });
+      const ok = await updateUserProfile({ name });
 
       if (ok) {
         setSuccess("Profile updated successfully!");
@@ -82,7 +80,6 @@ const Profile: React.FC = () => {
 
   const handleCancel = () => {
     setName(currentUser.name);
-    setEmail(currentUser.email);
     setIsEditing(false);
     setError("");
   };
@@ -109,7 +106,7 @@ const Profile: React.FC = () => {
       .slice(0, 2);
   };
 
-  const isUnchanged = name === currentUser.name && email === currentUser.email;
+  const isUnchanged = name === currentUser.name;
 
   return (
     <MainLayout>
@@ -198,11 +195,13 @@ const Profile: React.FC = () => {
                 <Label>Email</Label>
                 <Input
                   type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  disabled={!isEditing}
+                  value={currentUser.email}
+                  disabled
                   required
                 />
+                <p className="text-xs text-muted-foreground">
+                  Email changes are managed by an administrator.
+                </p>
               </div>
 
               <div className="space-y-2">
