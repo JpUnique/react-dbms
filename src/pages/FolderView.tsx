@@ -53,6 +53,7 @@ import {
   Scissors,
   ClipboardPaste,
   CopyPlus,
+  Share2,
 } from 'lucide-react';
 
 const DOC_DRAG_MIME = 'application/x-dms-documents';
@@ -393,6 +394,9 @@ const FolderView: React.FC = () => {
                                 <Button variant="ghost" size="icon" className="h-7 w-7"><MoreHorizontal className="h-4 w-4" /></Button>
                               </DropdownMenuTrigger>
                               <DropdownMenuContent align="end">
+                                <DropdownMenuItem onClick={() => navigate(`/documents/${doc.id}/share`)} className="gap-2">
+                                  <Share2 className="h-4 w-4" /> Share
+                                </DropdownMenuItem>
                                 <DropdownMenuItem onClick={() => handleDuplicateDocument(doc)} className="gap-2">
                                   <CopyPlus className="h-4 w-4" /> Duplicate
                                 </DropdownMenuItem>
@@ -416,6 +420,9 @@ const FolderView: React.FC = () => {
                           <FileText className="h-4 w-4" /> Open
                         </ContextMenuItem>
                         <ContextMenuSeparator />
+                        <ContextMenuItem onClick={() => navigate(`/documents/${doc.id}/share`)} className="gap-2">
+                          <Share2 className="h-4 w-4" /> Share
+                        </ContextMenuItem>
                         <ContextMenuItem onClick={() => handleDuplicateDocument(doc)} className="gap-2">
                           <CopyPlus className="h-4 w-4" /> Duplicate
                         </ContextMenuItem>

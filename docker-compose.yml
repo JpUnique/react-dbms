@@ -6,7 +6,7 @@ services:
       context: .
       dockerfile: Dockerfile
       args:
-        VITE_API_URL: ${VITE_API_URL:-http://host.docker.internal:4000/dbms/v1}
+        VITE_API_URL: ${VITE_API_URL:-}
     image: docmanager-frontend
     ports:
       - "4173:80"

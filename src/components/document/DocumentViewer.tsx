@@ -6,6 +6,7 @@ import {
   PresentationIcon, Download, Loader2, EyeOff, AlertCircle,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { sanitizeHtml } from '@/lib/sanitizeHtml';
 
 interface DocumentViewerProps {
   fileType: string;
@@ -102,7 +103,7 @@ const DocxViewer: React.FC<{ url: string; onDownload?: () => void }> = ({ url, o
     fetch(url)
       .then(r => r.arrayBuffer())
       .then(buf => mammoth.convertToHtml({ arrayBuffer: buf }))
-      .then(result => setHtml(result.value))
+      .then(result => setHtml(sanitizeHtml(result.value)))
       .catch(() => setErr(true));
   }, [url]);
 
@@ -143,7 +144,7 @@ const SpreadsheetViewer: React.FC<{ url: string; ext: string; onDownload?: () =>
         const wb = XLSX.read(buf, { type: 'array' });
         const result = wb.SheetNames.map(name => ({
           name,
-          html: XLSX.utils.sheet_to_html(wb.Sheets[name], { id: `sheet-${name}` }),
+          html: sanitizeHtml(XLSX.utils.sheet_to_html(wb.Sheets[name], { id: `sheet-${name}` })),
         }));
         setTables(result);
       })
