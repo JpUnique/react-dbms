@@ -6,7 +6,7 @@ services:
       context: .
       dockerfile: Dockerfile
       args:
-        VITE_API_URL: ${VITE_API_URL:-}
+        VITE_API_URL: ${VITE_API_URL:?Set VITE_API_URL to the backend API base URL}
     image: docmanager-frontend
     ports:
       - "4173:80"

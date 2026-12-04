@@ -60,6 +60,10 @@ export const documentsService = {
     return data.document;
   },
 
+  async getPreviewBlob(id: string): Promise<Blob> {
+    return api.getBlob(`/documents/${id}/stream`);
+  },
+
   async upload(file: File, meta: {
     title?: string;
     description?: string;

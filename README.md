@@ -45,13 +45,18 @@ pnpm dev        # http://localhost:3000
 
 ### Environment
 
-One variable, in a `.env` file at the project root:
+Set `VITE_API_URL` in a `.env` file at the project root. Production builds
+require an explicit API URL; HTTPS deployments must use an HTTPS API URL to
+avoid mixed-content requests.
 
 ```bash
 VITE_API_URL=http://localhost:4000/dbms/v1
 ```
 
-If omitted, `src/services/api.ts` falls back to that same default. The dev server binds `0.0.0.0:3000` and expects the backend's CORS to allow `http://localhost:3000` (already configured on the Go side for local dev).
+The local Vite development server defaults to `http://<current-host>:4000/dbms/v1`
+when this variable is omitted. Docker Compose requires it to be set explicitly.
+The dev server binds `0.0.0.0:3000` and expects the backend's CORS to allow
+`http://localhost:3000` (already configured on the Go side for local dev).
 
 ### Other commands
 

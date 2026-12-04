@@ -1,5 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
+import { toast } from 'sonner';
 import {
   documentsService,
   tagsService,
@@ -12,8 +13,6 @@ import {
   DocumentVersion,
   DocumentComment,
   DocumentReview,
-  API_BASE_URL,
-  tokenStorage,
 } from '@/services';
 import { useAuth } from '@/context/AuthContext';
 import MainLayout from '@/components/layout/MainLayout';
@@ -101,6 +100,38 @@ const DocumentView: React.FC = () => {
 
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [isPreviewLoading, setIsPreviewLoading] = useState(false);
+  const previewUrlRef = useRef<string | null>(null);
+  const previewRequestRef = useRef(0);
+  const previewLoadingRef = useRef(false);
+
+  const loadPreview = useCallback(async (targetDocumentId?: string) => {
+    const id = targetDocumentId ?? doc?.id;
+    if (!id || previewUrlRef.current || previewLoadingRef.current) return;
+
+    previewLoadingRef.current = true;
+    setIsPreviewLoading(true);
+    const requestId = ++previewRequestRef.current;
+
+    try {
+      const blob = await documentsService.getPreviewBlob(id);
+      const objectUrl = URL.createObjectURL(blob);
+      if (requestId !== previewRequestRef.current) {
+        URL.revokeObjectURL(objectUrl);
+        return;
+      }
+      previewUrlRef.current = objectUrl;
+      setPreviewUrl(objectUrl);
+    } catch (error) {
+      if (requestId === previewRequestRef.current) {
+        toast.error(error instanceof Error ? error.message : 'Failed to load preview');
+      }
+    } finally {
+      if (requestId === previewRequestRef.current) {
+        previewLoadingRef.current = false;
+        setIsPreviewLoading(false);
+      }
+    }
+  }, [doc?.id]);
 
   const [comments, setComments] = useState<DocumentComment[]>([]);
   const [commentText, setCommentText] = useState('');
@@ -117,8 +148,9 @@ const DocumentView: React.FC = () => {
   useEffect(() => {
     if (!documentId) return;
     setIsLoading(true);
+    setDoc(null);
     setPreviewUrl(null);
-    Promise.allSettled([
+    const results = Promise.allSettled([
       documentsService.get(documentId),
       tagsService.getDocumentTags(documentId),
       versionsService.list(documentId),
@@ -126,8 +158,11 @@ const DocumentView: React.FC = () => {
       commentsService.list(documentId),
       reviewsService.getByDocument(documentId),
       watchersService.status(documentId),
-    ])
+    ]);
+    let cancelled = false;
+    results
       .then(([docR, tagsR, versR, allR, cmtsR, revsR, watchR]) => {
+        if (cancelled) return;
         if (docR.status === 'rejected') { setDoc(null); return; }
         const document = docR.value;
         setDoc(document);
@@ -140,11 +175,23 @@ const DocumentView: React.FC = () => {
           setIsWatching(watchR.value.watching);
           setWatcherCount(watchR.value.watcher_count);
         }
-        const token = tokenStorage.getAccessToken();
-        if (token) setPreviewUrl(`${API_BASE_URL}/documents/${document.id}/stream?token=${token}`);
       })
-      .finally(() => setIsLoading(false));
+      .finally(() => {
+        if (!cancelled) setIsLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+      previewRequestRef.current += 1;
+      previewLoadingRef.current = false;
+      if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current);
+      previewUrlRef.current = null;
+    };
   }, [documentId]);
+
+  useEffect(() => {
+    if (doc?.id) void loadPreview(doc.id);
+  }, [doc?.id, loadPreview]);
 
   const handleToggleStar = async () => {
     if (!doc) return;
@@ -169,12 +216,6 @@ const DocumentView: React.FC = () => {
     await tagsService.attachToDocument(doc.id, tagId);
     const updated = await tagsService.getDocumentTags(doc.id);
     setDocTags(updated);
-  };
-
-  const loadPreview = () => {
-    if (!doc || previewUrl) return;
-    const token = tokenStorage.getAccessToken();
-    if (token) setPreviewUrl(`${API_BASE_URL}/documents/${doc.id}/stream?token=${token}`);
   };
 
   const handleUploadVersion = async () => {
