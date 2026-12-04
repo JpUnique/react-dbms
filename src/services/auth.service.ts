@@ -121,6 +121,14 @@ export const authService = {
     }
   },
 
+  async updateProfile(payload: {
+    name: string;
+    department?: string | null;
+  }): Promise<AuthUser> {
+    const data = await api.put<MeData>("/users/me", payload);
+    return data.user;
+  },
+
   isAuthenticated(): boolean {
     return !!auth.getToken();
   },
