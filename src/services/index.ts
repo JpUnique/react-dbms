@@ -19,7 +19,7 @@ export type { BackendAuditLog, AuditFilters } from './audit.service';
 export { statsService } from './stats.service';
 export type { DashboardStats, ActivityPoint } from './stats.service';
 export { reportsService } from './reports.service';
-export type { Report, ReportUser, ReportTimelinePoint, ReportPeriod } from './reports.service';
+export type { Report, ReportUser, ReportTimelinePoint, ReportPeriod, ReportScope } from './reports.service';
 export { trashService } from './trash.service';
 export { bulkService } from './bulk.service';
 export { uploadJobsService, TERMINAL_JOB_STATUSES } from './uploadJobs.service';

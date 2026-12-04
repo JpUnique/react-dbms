@@ -11,7 +11,10 @@ pnpm install
 # Start dev server (http://localhost:3000)
 pnpm dev
 
-# Production build (outputs to dist/)
+# Type check
+pnpm typecheck
+
+# Production build: type check, then output to dist/
 pnpm build
 
 # Lint
@@ -46,8 +49,6 @@ QueryClientProvider → LicenseProvider → AuthProvider → BrowserRouter
 ### Data layer
 
 All pages and components use the **service layer** (`src/services/*.service.ts`) — plain async functions that call the Go backend via HTTP. Import via `@/services` (barrel export at `src/services/index.ts`).
-
-`src/context/DocumentContext.tsx`, `ActivityContext`, `UserManagementContext`, and `ShareContext` still exist in `src/context/` but are **no longer mounted in the provider tree** — they are dead code and should not be imported by new or migrated code.
 
 ### Service layer
 
