@@ -56,7 +56,8 @@ If omitted, `src/services/api.ts` falls back to that same default. The dev serve
 ### Other commands
 
 ```bash
-pnpm build      # production build → dist/
+pnpm typecheck  # TypeScript, no output
+pnpm build      # type check, then production build → dist/
 pnpm preview    # serve the production build locally
 pnpm lint       # eslint
 ```
@@ -100,5 +101,4 @@ src/
 
 ## Notes
 
-- `src/context/DocumentContext.tsx`, `ActivityContext`, `UserManagementContext`, and `ShareContext` still exist but are **not** mounted in the provider tree — they're dead code left over from an earlier iteration; don't build on them.
 - The license system (`/activate-license`, `/admin/licenses`) is entirely client-side, backed by `localStorage` — there's no backend license endpoint.

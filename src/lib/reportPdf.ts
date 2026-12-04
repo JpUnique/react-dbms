@@ -62,7 +62,7 @@ export function downloadReportPdf(report: Report, currentUserName?: string) {
     ['Total actions', String(report.total_actions)],
     ...(isOwn ? [] : [
       ['Active users', String(report.active_users)] as [string, string],
-      ['Most active user', mostActiveUser ? `${mostActiveUser.user_name} (${mostActiveUser.total_actions} actions)` : '—'],
+      ['Most active user', mostActiveUser ? `${mostActiveUser.user_name} (${mostActiveUser.total_actions} actions)` : '—'] as [string, string],
     ]),
     ['Most common action', mostCommonAction ? `${mostCommonAction[0]} (${mostCommonAction[1]} times)` : '—'],
   ];
