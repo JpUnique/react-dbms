@@ -740,6 +740,9 @@ const DocumentList: React.FC = () => {
                         <Download className="h-4 w-4" /> Download
                       </ContextMenuItem>
                       <ContextMenuSeparator />
+                      <ContextMenuItem onClick={() => navigate(`/documents/${doc.id}/share`)} className="gap-2">
+                        <Share2 className="h-4 w-4" /> Share
+                      </ContextMenuItem>
                       <ContextMenuItem onClick={() => handleDuplicate(doc)} className="gap-2">
                         <CopyPlus className="h-4 w-4" /> Duplicate
                       </ContextMenuItem>

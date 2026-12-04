@@ -260,7 +260,10 @@ const App = () => {
                         path="/profile"
                         element={<ProtectedRoute element={<Profile />} />}
                       />
-                      <Route path="/settings" element={<Settings />} />
+                      <Route
+                        path="/settings"
+                        element={<ProtectedRoute element={<Settings />} />}
+                      />
                       <Route
                         path="/settings/change-password"
                         element={

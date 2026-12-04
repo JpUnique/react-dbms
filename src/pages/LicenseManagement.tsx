@@ -54,39 +54,21 @@ const LicenseManagement: React.FC = () => {
   const handleGenerateLicense = () => {
     setError('');
     setSuccess('');
-    
-    console.log('🎯 Generate License button clicked');
-    console.log('  Client Name:', newLicense.clientName);
-    console.log('  Email:', newLicense.email);
-    console.log('  Duration:', newLicense.durationYears);
-    
+
     if (!newLicense.clientName.trim() || !newLicense.email.trim()) {
       setError('Please fill in all required fields');
       return;
     }
     
     try {
-      console.log('📝 Generating license...');
       const license = generateLicense({
         clientName: newLicense.clientName,
         email: newLicense.email,
         durationYears: newLicense.durationYears,
       });
-      
-      console.log('✅ License object created:', license);
-      console.log('  License key:', license.key);
-      
-      console.log('💾 Calling saveLicenseToDatabase...');
+
       saveLicenseToDatabase(license);
-      console.log('✅ saveLicenseToDatabase completed');
-      
-      // Verify it was saved
-      const allLicenses = getAllLicenses();
-      console.log('🔍 Verification - Total licenses after save:', allLicenses.length);
-      allLicenses.forEach((lic, idx) => {
-        console.log(`  License ${idx + 1}: ${lic.key} (${lic.clientName})`);
-      });
-      
+            
       setGeneratedKey(license.key);
       setSuccess(`License generated successfully for ${newLicense.clientName}`);
       

@@ -59,8 +59,6 @@ async function request<TResponse>(
     cache: "no-store",
   };
 
-  console.log("API Request →", url);
-
   const res = await fetch(url, options);
 
   let json: unknown = null;
