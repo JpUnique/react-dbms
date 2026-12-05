@@ -1,7 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useParams } from 'react-router-dom';
 import { sharesService } from '@/services';
 import type { BackendDocument } from '@/services';
+import DocumentViewer from '@/components/document/DocumentViewer';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -42,20 +43,63 @@ const PublicShare: React.FC = () => {
   const [password, setPassword]         = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [passwordError, setPasswordError] = useState('');
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [isPreviewing, setIsPreviewing] = useState(false);
+  const previewUrlRef = useRef<string | null>(null);
+  const previewRequestRef = useRef(0);
 
   useEffect(() => {
+    let cancelled = false;
+    setPreviewUrl(null);
+    if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current);
+    previewUrlRef.current = null;
+
     if (!token) { setState('error'); setErrorMsg('Invalid share link.'); return; }
     sharesService.publicAccess(token)
       .then(res => {
+        if (cancelled) return;
         setDoc(res.document);
         setPermission(res.permission);
         setState('ready');
       })
       .catch(() => {
+        if (cancelled) return;
         setState('error');
         setErrorMsg('This share link is no longer available or has expired.');
       });
+
+    return () => {
+      cancelled = true;
+      previewRequestRef.current += 1;
+      if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current);
+      previewUrlRef.current = null;
+    };
   }, [token]);
+
+  const handlePreview = async () => {
+    if (!token) return;
+    setIsPreviewing(true);
+    setPasswordError('');
+    const requestId = ++previewRequestRef.current;
+    try {
+      const blob = await sharesService.publicPreview(token, password || undefined);
+      const objectUrl = URL.createObjectURL(blob);
+      if (requestId !== previewRequestRef.current) {
+        URL.revokeObjectURL(objectUrl);
+        return;
+      }
+      if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current);
+      previewUrlRef.current = objectUrl;
+      setPreviewUrl(objectUrl);
+    } catch (err) {
+      if (requestId === previewRequestRef.current) {
+        const msg = err instanceof Error ? err.message : 'Preview failed';
+        setPasswordError(msg.toLowerCase().includes('password') ? 'Incorrect password. Please try again.' : msg);
+      }
+    } finally {
+      if (requestId === previewRequestRef.current) setIsPreviewing(false);
+    }
+  };
 
   const handleDownload = async () => {
     if (!token) return;
@@ -83,7 +127,7 @@ const PublicShare: React.FC = () => {
     }
   };
 
-  const canDownload = permission === 'download' || permission === 'edit';
+  const canDownload = permission === 'download';
 
   return (
     <div className="min-h-screen bg-background flex flex-col">
@@ -120,7 +164,7 @@ const PublicShare: React.FC = () => {
         )}
 
         {(state === 'ready' || state === 'downloading') && doc && (
-          <Card className="w-full max-w-lg">
+          <Card className="w-full max-w-5xl">
             <CardHeader className="text-center">
               <div className="flex justify-center mb-3">
                 <FileIcon fileName={doc.file_name} />
@@ -164,48 +208,68 @@ const PublicShare: React.FC = () => {
                 </div>
               )}
 
-              {/* Download section */}
-              {canDownload && (
-                <div className="space-y-3">
-                  {/* Optional password field */}
-                  <div className="space-y-1.5">
-                    <Label className="flex items-center gap-1.5 text-sm">
-                      <Lock className="h-3.5 w-3.5" />
-                      Password (if required)
-                    </Label>
-                    <div className="relative">
-                      <Input
-                        type={showPassword ? 'text' : 'password'}
-                        placeholder="Leave blank if no password"
-                        value={password}
-                        onChange={e => { setPassword(e.target.value); setPasswordError(''); }}
-                        className={passwordError ? 'border-destructive pr-10' : 'pr-10'}
-                        onKeyDown={e => { if (e.key === 'Enter') handleDownload(); }}
-                      />
-                      <button
-                        type="button"
-                        className="absolute right-2.5 top-2.5 text-muted-foreground hover:text-foreground"
-                        onClick={() => setShowPassword(v => !v)}
-                      >
-                        {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                      </button>
-                    </div>
-                    {passwordError && (
-                      <p className="text-xs text-destructive">{passwordError}</p>
-                    )}
+              <div className="space-y-3">
+                <div className="space-y-1.5">
+                  <Label className="flex items-center gap-1.5 text-sm">
+                    <Lock className="h-3.5 w-3.5" />
+                    Password (if required)
+                  </Label>
+                  <div className="relative">
+                    <Input
+                      type={showPassword ? 'text' : 'password'}
+                      placeholder="Leave blank if no password"
+                      value={password}
+                      onChange={e => { setPassword(e.target.value); setPasswordError(''); }}
+                      className={passwordError ? 'border-destructive pr-10' : 'pr-10'}
+                      onKeyDown={e => {
+                        if (e.key === 'Enter') {
+                          if (canDownload) void handleDownload();
+                          else void handlePreview();
+                        }
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className="absolute right-2.5 top-2.5 text-muted-foreground hover:text-foreground"
+                      onClick={() => setShowPassword(v => !v)}
+                      aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    >
+                      {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </button>
                   </div>
+                  {passwordError && (
+                    <p className="text-xs text-destructive">{passwordError}</p>
+                  )}
+                </div>
 
-                  <Button
-                    className="w-full"
-                    onClick={handleDownload}
-                    disabled={state === 'downloading'}
-                  >
-                    {state === 'downloading'
-                      ? <><Loader2 className="h-4 w-4 mr-2 animate-spin" /> Preparing download…</>
-                      : <><Download className="h-4 w-4 mr-2" /> Download {doc.file_name}</>
+                <div className="flex flex-wrap gap-2">
+                  <Button onClick={handlePreview} disabled={isPreviewing}>
+                    {isPreviewing
+                      ? <><Loader2 className="h-4 w-4 mr-2 animate-spin" /> Loading preview…</>
+                      : <><Eye className="h-4 w-4 mr-2" /> Preview document</>
                     }
                   </Button>
+                  {canDownload && (
+                    <Button
+                      variant="outline"
+                      onClick={handleDownload}
+                      disabled={state === 'downloading'}
+                    >
+                      {state === 'downloading'
+                        ? <><Loader2 className="h-4 w-4 mr-2 animate-spin" /> Preparing download…</>
+                        : <><Download className="h-4 w-4 mr-2" /> Download {doc.file_name}</>
+                      }
+                    </Button>
+                  )}
                 </div>
+              </div>
+
+              {(previewUrl || isPreviewing) && (
+                <DocumentViewer
+                  fileType={doc.file_name.split('.').pop() ?? ''}
+                  previewUrl={previewUrl}
+                  isLoading={isPreviewing}
+                />
               )}
 
               <p className="text-xs text-center text-muted-foreground">

@@ -1,4 +1,4 @@
-import { api, auth } from "./api";
+import { api, auth, ApiError } from "./api";
 
 // ===============================
 // TYPES
@@ -115,9 +115,12 @@ export const authService = {
     try {
       const data = await api.get<MeData>("/auth/me");
       return data.user ?? null;
-    } catch {
-      auth.clearToken();
-      return null;
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) {
+        auth.clearToken();
+        return null;
+      }
+      throw error;
     }
   },
 

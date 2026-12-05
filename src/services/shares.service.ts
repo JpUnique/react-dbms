@@ -38,6 +38,12 @@ export const sharesService = {
     return api.get<{ document: BackendDocument; permission: string }>(`/shares/public/${token}`);
   },
 
+  async publicPreview(token: string, password?: string): Promise<Blob> {
+    return api.postBlob(`/shares/public/${token}/preview`, {
+      password: password || '',
+    });
+  },
+
   async publicDownload(token: string, password?: string): Promise<{ url: string; file_name: string }> {
     return api.post<{ url: string; file_name: string }>(`/shares/public/${token}/download`, { password: password || '' });
   },

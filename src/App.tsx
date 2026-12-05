@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { lazy, Suspense, useState } from "react";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -11,44 +11,43 @@ import { ClipboardProvider } from "@/context/ClipboardContext";
 import SplashScreen from "@/components/SplashScreen";
 import VideoBackground from "@/components/VideoBackground";
 
-// Pages
-import Dashboard from "@/pages/Dashboard";
-import DocumentList from "@/pages/DocumentList";
-import DocumentUpload from "@/pages/DocumentUpload";
-import DocumentView from "@/pages/DocumentView";
-import DocumentBrowser from "@/pages/DocumentBrowser";
-import FolderView from "@/pages/FolderView";
-import PermissionsManagement from "@/pages/PermissionsManagement";
-import Profile from "@/pages/Profile";
-import ChangePassword from "@/pages/ChangePassword";
-import TwoFactorAuth from "@/pages/TwoFactorAuth";
-import TagView from "@/pages/TagView";
-import TagsManagement from "@/pages/TagsManagement";
-import RecentDocuments from "@/pages/RecentDocuments";
-import StarredDocuments from "@/pages/StarredDocuments";
-import UserManagement from "@/pages/UserManagement";
-import DepartmentUsers from "@/pages/DepartmentUsers";
-import DocumentShare from "@/pages/DocumentShare";
-import LicenseActivation from "@/pages/LicenseActivation";
-import LicenseManagement from "@/pages/LicenseManagement";
-import LicenseDebug from "@/pages/LicenseDebug";
-import Login from "@/pages/Login";
-import Register from "@/pages/Register";
-import LoginTwoFactorChallenge from "@/pages/LoginTwoFactorChallenge";
-import TwoFactorSetupRequired from "@/pages/TwoFactorSetupRequired";
-import ResetPasswordTwoFactor from "@/pages/ResetPasswordTwoFactor";
-import Settings from "./pages/Settings";
-import TrashPage from "@/pages/Trash";
-import AuditLog from "@/pages/AuditLog";
-import Reports from "@/pages/Reports";
-import Search from "@/pages/Search";
-import PublicShare from "@/pages/PublicShare";
-import ReviewQueue from "@/pages/ReviewQueue";
-import Collaborators from "@/pages/Collaborators";
-import SharedWithMe from "@/pages/SharedWithMe";
-import MyShareLinks from "@/pages/MyShareLinks";
-import Chat from "@/pages/Chat";
-import Departments from "@/pages/Departments";
+const Dashboard = lazy(() => import("@/pages/Dashboard"));
+const DocumentList = lazy(() => import("@/pages/DocumentList"));
+const DocumentUpload = lazy(() => import("@/pages/DocumentUpload"));
+const DocumentView = lazy(() => import("@/pages/DocumentView"));
+const DocumentBrowser = lazy(() => import("@/pages/DocumentBrowser"));
+const FolderView = lazy(() => import("@/pages/FolderView"));
+const PermissionsManagement = lazy(() => import("@/pages/PermissionsManagement"));
+const Profile = lazy(() => import("@/pages/Profile"));
+const ChangePassword = lazy(() => import("@/pages/ChangePassword"));
+const TwoFactorAuth = lazy(() => import("@/pages/TwoFactorAuth"));
+const TagView = lazy(() => import("@/pages/TagView"));
+const TagsManagement = lazy(() => import("@/pages/TagsManagement"));
+const RecentDocuments = lazy(() => import("@/pages/RecentDocuments"));
+const StarredDocuments = lazy(() => import("@/pages/StarredDocuments"));
+const UserManagement = lazy(() => import("@/pages/UserManagement"));
+const DepartmentUsers = lazy(() => import("@/pages/DepartmentUsers"));
+const DocumentShare = lazy(() => import("@/pages/DocumentShare"));
+const LicenseActivation = lazy(() => import("@/pages/LicenseActivation"));
+const LicenseManagement = lazy(() => import("@/pages/LicenseManagement"));
+const LicenseDebug = lazy(() => import("@/pages/LicenseDebug"));
+const Login = lazy(() => import("@/pages/Login"));
+const Register = lazy(() => import("@/pages/Register"));
+const LoginTwoFactorChallenge = lazy(() => import("@/pages/LoginTwoFactorChallenge"));
+const TwoFactorSetupRequired = lazy(() => import("@/pages/TwoFactorSetupRequired"));
+const ResetPasswordTwoFactor = lazy(() => import("@/pages/ResetPasswordTwoFactor"));
+const Settings = lazy(() => import("./pages/Settings"));
+const TrashPage = lazy(() => import("@/pages/Trash"));
+const AuditLog = lazy(() => import("@/pages/AuditLog"));
+const Reports = lazy(() => import("@/pages/Reports"));
+const Search = lazy(() => import("@/pages/Search"));
+const PublicShare = lazy(() => import("@/pages/PublicShare"));
+const ReviewQueue = lazy(() => import("@/pages/ReviewQueue"));
+const Collaborators = lazy(() => import("@/pages/Collaborators"));
+const SharedWithMe = lazy(() => import("@/pages/SharedWithMe"));
+const MyShareLinks = lazy(() => import("@/pages/MyShareLinks"));
+const Chat = lazy(() => import("@/pages/Chat"));
+const Departments = lazy(() => import("@/pages/Departments"));
 
 const queryClient = new QueryClient();
 
@@ -56,7 +55,7 @@ const queryClient = new QueryClient();
 const ProtectedRoute: React.FC<{ element: React.ReactNode }> = ({
   element,
 }) => {
-  const { currentUser, isLoading } = useAuth();
+  const { currentUser, isLoading, authLoadError } = useAuth();
 
   if (isLoading) {
     return (
@@ -66,6 +65,7 @@ const ProtectedRoute: React.FC<{ element: React.ReactNode }> = ({
     );
   }
 
+  if (authLoadError) return <AuthLoadError />;
   return currentUser ? <>{element}</> : <Navigate to="/login" replace />;
 };
 
@@ -75,7 +75,7 @@ const ProtectedRoute: React.FC<{ element: React.ReactNode }> = ({
 //  directly. "admin" is now department-scoped and does NOT qualify here —
 //  only "super_admin" does.
 const AdminRoute: React.FC<{ element: React.ReactNode }> = ({ element }) => {
-  const { currentUser, isLoading } = useAuth();
+  const { currentUser, isLoading, authLoadError } = useAuth();
 
   if (isLoading) {
     return (
@@ -85,6 +85,7 @@ const AdminRoute: React.FC<{ element: React.ReactNode }> = ({ element }) => {
     );
   }
 
+  if (authLoadError) return <AuthLoadError />;
   if (!currentUser) return <Navigate to="/login" replace />;
   return currentUser.role === "super_admin" ? <>{element}</> : <Navigate to="/" replace />;
 };
@@ -94,7 +95,7 @@ const AdminRoute: React.FC<{ element: React.ReactNode }> = ({ element }) => {
 //  page; super_admin can reach it too since it's a strict subset of what
 //  the full User Management page already lets them do.
 const DeptAdminRoute: React.FC<{ element: React.ReactNode }> = ({ element }) => {
-  const { currentUser, isLoading } = useAuth();
+  const { currentUser, isLoading, authLoadError } = useAuth();
 
   if (isLoading) {
     return (
@@ -104,6 +105,7 @@ const DeptAdminRoute: React.FC<{ element: React.ReactNode }> = ({ element }) => 
     );
   }
 
+  if (authLoadError) return <AuthLoadError />;
   if (!currentUser) return <Navigate to="/login" replace />;
   return currentUser.role === "admin" || currentUser.role === "super_admin"
     ? <>{element}</>
@@ -115,7 +117,7 @@ const PublicRoute: React.FC<{
   element: React.ReactNode;
   allowWhenAuth?: boolean;
 }> = ({ element, allowWhenAuth = false }) => {
-  const { currentUser, isLoading } = useAuth();
+  const { currentUser, isLoading, authLoadError } = useAuth();
 
   if (isLoading) {
     return (
@@ -125,12 +127,37 @@ const PublicRoute: React.FC<{
     );
   }
 
+  if (authLoadError) return <AuthLoadError />;
+
   //  Only block if NOT explicitly allowed
   if (currentUser && !allowWhenAuth) {
     return <Navigate to="/" replace />;
   }
 
   return <>{element}</>;
+};
+
+const AuthLoadError: React.FC = () => {
+  const { authLoadError, retryAuthLoad } = useAuth();
+
+  return (
+    <div
+      role="alert"
+      className="flex min-h-screen flex-col items-center justify-center gap-4 p-6 text-center"
+    >
+      <p className="max-w-md text-sm text-muted-foreground">
+        We couldn’t verify your session. Check your connection and try again.
+      </p>
+      {authLoadError && <p className="max-w-md text-sm">{authLoadError}</p>}
+      <button
+        type="button"
+        className="rounded-md border px-4 py-2 text-sm font-medium hover:bg-accent"
+        onClick={() => void retryAuthLoad()}
+      >
+        Retry
+      </button>
+    </div>
+  );
 };
 
 //  Shows the shared video background for as long as the user is
@@ -156,6 +183,7 @@ const App = () => {
           <ClipboardProvider>
           <ConditionalVideoBackground />
           <BrowserRouter>
+                    <Suspense fallback={<div className="flex min-h-screen items-center justify-center">Loading page...</div>}>
                     <Routes>
                       {/*  PUBLIC ROUTES */}
                       <Route
@@ -343,6 +371,7 @@ const App = () => {
                         element={<ProtectedRoute element={<Chat />} />}
                       />
                     </Routes>
+                    </Suspense>
           </BrowserRouter>
           </ClipboardProvider>
           </UploadJobProvider>

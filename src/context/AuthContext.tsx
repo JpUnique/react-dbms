@@ -26,6 +26,8 @@ type VerifyResult =
 interface AuthContextType {
   currentUser: AuthUser | null;
   isLoading: boolean;
+  authLoadError: string | null;
+  retryAuthLoad: () => Promise<void>;
   // Set once login()/register() succeed at the password/account-creation
   // step — holds the short-lived challenge until completeChallenge() (or a
   // fresh login attempt) resolves it. Intentionally in-memory only (not
@@ -55,29 +57,34 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
 }) => {
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [authLoadError, setAuthLoadError] = useState<string | null>(null);
   const [pendingChallenge, setPendingChallenge] = useState<PendingChallenge | null>(null);
 
-  // INIT
-  useEffect(() => {
-    const initializeAuth = async () => {
-      try {
-        const user = await authService.getCurrentUser();
-        setCurrentUser(user);
-      } catch (error) {
-        console.error("Auth init error:", error);
-        setCurrentUser(null);
-      } finally {
-        setIsLoading(false);
-      }
-    };
-
-    initializeAuth();
+  const retryAuthLoad = useCallback(async () => {
+    setIsLoading(true);
+    setAuthLoadError(null);
+    try {
+      const user = await authService.getCurrentUser();
+      setCurrentUser(user);
+    } catch (error) {
+      console.error("Auth init error:", error);
+      setAuthLoadError(
+        error instanceof Error ? error.message : "Unable to verify your session.",
+      );
+    } finally {
+      setIsLoading(false);
+    }
   }, []);
+
+  useEffect(() => {
+    void retryAuthLoad();
+  }, [retryAuthLoad]);
 
   // LOGIN (step 1 — password check)
   const login = useCallback(
     async (username: string, password: string): Promise<StepResult> => {
       setIsLoading(true);
+      setAuthLoadError(null);
       try {
         const res = await authService.login(username, password);
         setPendingChallenge({
@@ -99,6 +106,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
   const register = useCallback(
     async (name: string, email: string, password: string, department: string): Promise<StepResult> => {
       setIsLoading(true);
+      setAuthLoadError(null);
       try {
         const res = await authService.register({ name, email, password, department });
         setPendingChallenge({
@@ -123,6 +131,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
         return { ok: false, error: "Your session expired — please sign in again." };
       }
       setIsLoading(true);
+      setAuthLoadError(null);
       try {
         const data = await authService.loginVerify(pendingChallenge.challenge, code);
         setCurrentUser(data.user);
@@ -166,6 +175,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
     () => ({
       currentUser,
       isLoading,
+      authLoadError,
+      retryAuthLoad,
       pendingChallenge,
       login,
       register,
@@ -174,7 +185,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
       logout,
       updateUserProfile,
     }),
-    [currentUser, isLoading, pendingChallenge, login, register, completeChallenge, clearChallenge, logout, updateUserProfile],
+    [currentUser, isLoading, authLoadError, retryAuthLoad, pendingChallenge, login, register, completeChallenge, clearChallenge, logout, updateUserProfile],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
