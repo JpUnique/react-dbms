@@ -1,14 +1,9 @@
 // Falls back to whatever host the browser used to load the page (LAN IP,
 // Tailscale IP, a future domain, etc.) so one build works everywhere,
 // instead of baking in a single fixed address at build time.
-const configuredApiUrl = import.meta.env.VITE_API_URL?.trim();
-
-if (!configuredApiUrl && !import.meta.env.DEV) {
-  throw new Error("VITE_API_URL must be configured for production builds.");
-}
-
 const API_BASE_URL =
-  configuredApiUrl || `http://${window.location.hostname}:4000/dbms/v1`;
+  import.meta.env.VITE_API_URL?.trim() ||
+  `http://${window.location.hostname}:4000/dbms/v1`;
 
 if (
   window.location.protocol === "https:" &&
